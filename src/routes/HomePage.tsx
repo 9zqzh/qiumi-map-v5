@@ -45,7 +45,7 @@ export default function HomePage() {
       </div>
       <h1 className="font-display text-4xl text-text mb-1">秋米地图</h1>
       <p className="text-text-secondary text-sm mb-8 text-center max-w-xs">
-        你的个人专属地图标记与路线规划空间
+        小邱和小米的专属地图
       </p>
 
       <div className="w-full max-w-sm glass-card rounded-2xl p-6 space-y-5" style={{ backgroundColor: 'rgba(250, 245, 238, 0.9)', border: '2px solid #E8D5B7' }}>

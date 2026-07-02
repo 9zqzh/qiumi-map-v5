@@ -1,16 +1,16 @@
 /* 秋米地图 v5.1 — 动画样式 */
 
-/* 标记文字描边 — 四方向 text-shadow 实现 */
+/* 标记文字描边 — 四方向 text-shadow 实现（黑色描边） */
 .marker-label-text {
   text-shadow:
-    -1px -1px 0 #FEFAF6,
-     1px -1px 0 #FEFAF6,
-    -1px  1px 0 #FEFAF6,
-     1px  1px 0 #FEFAF6,
-    -2px  0   0 #FEFAF6,
-     2px  0   0 #FEFAF6,
-     0   -2px 0 #FEFAF6,
-     0    2px 0 #FEFAF6;
+    -1px -1px 0 #000000,
+     1px -1px 0 #000000,
+    -1px  1px 0 #000000,
+     1px  1px 0 #000000,
+    -2px  0   0 #000000,
+     2px  0   0 #000000,
+     0   -2px 0 #000000,
+     0    2px 0 #000000;
 }
 
 /* 标记投影 */

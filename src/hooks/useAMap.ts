@@ -2,7 +2,7 @@
 // 管理高德地图实例的完整生命周期：创建/销毁、标记增量同步、城市边界渲染、点击/拖拽事件
 
 import { useRef, useEffect, useCallback, useState } from 'react';
-import { loadAMap } from '../lib/amap';
+import { loadAMap, resetAMapLoad } from '../lib/amap';
 import type { City } from '../types/city';
 import type { Marker } from '../types/marker';
 import type { Category } from '../types/category';
@@ -23,10 +23,12 @@ interface UseAMapOptions {
 interface UseAMapReturn {
   mapReady: boolean;
   flyTo: (lat: number, lng: number, zoom?: number) => void;
+  loadError: string | null;
+  retry: () => void;
 }
 
 // 生成描边 text-shadow（多层叠加实现可变描边宽度）
-function generateTextShadow(strokeWidth: number, color: string = '#FEFAF6'): string {
+function generateTextShadow(strokeWidth: number, color: string = '#000000'): string {
   if (strokeWidth <= 0) return 'none';
   const shadows: string[] = [];
   for (let i = 1; i <= strokeWidth; i++) {
@@ -84,6 +86,15 @@ export function useAMap({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const boundaryPolygonsRef = useRef<any[]>([]);
   const [mapReady, setMapReady] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
+
+  const retry = useCallback(() => {
+    resetAMapLoad();
+    setMapReady(false);
+    setLoadError(null);
+    setRetryKey((k) => k + 1);
+  }, []);
 
   // 使用 ref 存储回调以避免 stale closure
   const callbacksRef = useRef({ onMapClick, onMarkerClick, onMarkerDragEnd });
@@ -109,12 +120,13 @@ export function useAMap({
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
 
-  // === 1. 地图初始化（仅执行一次） ===
+  // === 1. 地图初始化（retry 变化时重新初始化） ===
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     let cancelled = false;
+    setLoadError(null);
 
     loadAMap().then((AMapInstance) => {
       if (cancelled || !container) return;
@@ -145,6 +157,9 @@ export function useAMap({
       setMapReady(true);
     }).catch((err) => {
       console.error('AMap 加载失败:', err);
+      if (!cancelled) {
+        setLoadError(err instanceof Error ? err.message : '地图加载失败，请检查网络');
+      }
     });
 
     return () => {
@@ -158,7 +173,7 @@ export function useAMap({
       setMapReady(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [retryKey]);
 
   // === 2. 城市切换 — 移动中心 + 渲染边界 ===
   useEffect(() => {
@@ -384,5 +399,5 @@ export function useAMap({
     map.setZoomAndCenter(zoom ?? 16, [lng, lat]);
   }, []);
 
-  return { mapReady, flyTo };
+  return { mapReady, flyTo, loadError, retry };
 }

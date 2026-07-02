@@ -60,7 +60,7 @@ export function MapView({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const routeInfoWindowRef = useRef<any | null>(null);
 
-  const { mapReady, flyTo } = useAMap({
+  const { mapReady, flyTo, loadError, retry } = useAMap({
     containerRef,
     mapRef,
     city,
@@ -167,11 +167,26 @@ export function MapView({
         className="w-full h-full"
         style={{ minHeight: '200px' }}
       />
-      {!mapReady && (
+      {!mapReady && !loadError && (
         <div className="absolute inset-0 flex items-center justify-center bg-bg-map">
           <div className="text-center">
             <div className="text-4xl mb-2 animate-gentle-pulse">🗺️</div>
             <p className="text-text-muted text-sm">地图加载中...</p>
+          </div>
+        </div>
+      )}
+      {loadError && !mapReady && (
+        <div className="absolute inset-0 flex items-center justify-center bg-bg-map p-4">
+          <div className="text-center max-w-xs">
+            <div className="text-4xl mb-3">😿</div>
+            <p className="text-text-secondary text-sm font-body mb-1">地图加载失败</p>
+            <p className="text-text-muted text-xs mb-4">{loadError}</p>
+            <button
+              className="px-6 py-2 rounded-md bg-primary text-white text-sm font-body btn-hover shadow-card"
+              onClick={retry}
+            >
+              重新加载
+            </button>
           </div>
         </div>
       )}

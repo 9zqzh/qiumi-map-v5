@@ -18,16 +18,21 @@ interface SearchResult {
   lng: number;
 }
 
-interface AMapTip {
+interface AMapDistrict {
   name: string;
-  district: string;
-  location?: { lat: number; lng: number };
+  level: string;
+  adcode: string;
+  center: { lng: number; lat: number };
 }
 
-interface AMapAutoCompleteInstance {
+interface AMapDistrictSearchResult {
+  districtList?: AMapDistrict[];
+}
+
+interface AMapDistrictSearchInstance {
   search: (
     keyword: string,
-    callback: (status: string, result: { tips: AMapTip[] }) => void,
+    callback: (status: string, result: AMapDistrictSearchResult) => void,
   ) => void;
 }
 
@@ -45,7 +50,7 @@ export function AddCityModal({ open, onClose, mapId, onAdded }: AddCityModalProp
   const [emoji, setEmoji] = useState('🏙️');
   const [zoom, setZoom] = useState(11);
   const [adding, setAdding] = useState(false);
-  const autoCompleteRef = useRef<AMapAutoCompleteInstance | null>(null);
+  const districtSearchRef = useRef<AMapDistrictSearchInstance | null>(null);
 
   // 重置状态
   const resetState = useCallback(() => {
@@ -65,40 +70,42 @@ export function AddCityModal({ open, onClose, mapId, onAdded }: AddCityModalProp
   // 防抖搜索
   const debouncedSearch = useRef(
     debounce((kw: string) => {
-      const auto = autoCompleteRef.current;
-      if (!auto) return;
-      auto.search(kw, (status: string, result: { tips: AMapTip[] }) => {
-        if (status !== 'complete' || !result.tips) {
+      const ds = districtSearchRef.current;
+      if (!ds) return;
+      ds.search(kw, (status: string, result: AMapDistrictSearchResult) => {
+        if (status !== 'complete' || !result.districtList) {
           setResults([]);
           return;
         }
-        const filtered = result.tips
-          .filter((tip) => tip.location && tip.location.lat && tip.location.lng)
-          .map((tip) => ({
-            name: tip.name,
-            district: tip.district || '',
-            lat: tip.location!.lat,
-            lng: tip.location!.lng,
+        // 只返回 city 级别的行政区划（过滤掉 province/district 级别）
+        const filtered = result.districtList
+          .filter((d) => d.level === 'city' || d.level === 'district')
+          .map((d) => ({
+            name: d.name,
+            district: d.level === 'city' ? '地级市' : '区/县',
+            lat: d.center.lat,
+            lng: d.center.lng,
           }));
         setResults(filtered);
       });
     }, 300),
   );
 
-  // 初始化 AMap AutoComplete
+  // 初始化 AMap DistrictSearch（行政区划搜索，精确到城市级别）
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
 
     loadAMap()
       .then((AMapInstance) => {
-        if (cancelled || autoCompleteRef.current) return;
+        if (cancelled || districtSearchRef.current) return;
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const AMapAny = AMapInstance as any;
-        autoCompleteRef.current = new AMapAny.AutoComplete({
-          city: '全国',
-          type: 'city',
-        }) as AMapAutoCompleteInstance;
+        districtSearchRef.current = new AMapAny.DistrictSearch({
+          level: 'city',
+          subdistrict: 1,
+          extensions: 'base',
+        }) as AMapDistrictSearchInstance;
       })
       .catch((err) => {
         console.error('AMap 加载失败:', err);

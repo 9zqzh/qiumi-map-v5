@@ -1,1 +1,0 @@
-{"root":["./worker/src/index.ts","./worker/src/preset.ts","./worker/src/routes/categories.ts","./worker/src/routes/cities.ts","./worker/src/routes/maps.ts","./worker/src/routes/markers.ts","./worker/src/routes/routes.ts","./worker/src/routes/sync.ts","./worker/src/utils/db.ts","./worker/src/utils/id.ts"],"version":"5.6.3"}

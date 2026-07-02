@@ -55,6 +55,7 @@ export default function MapPage() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [sidePanelCollapsed, setSidePanelCollapsed] = useState(false);
+  const [mapReady, setMapReady] = useState(false);
   const flyToRef = useRef<((lat: number, lng: number, zoom?: number) => void) | null>(null);
   const cityLongPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -66,7 +67,7 @@ export default function MapPage() {
   const {
     search, directSearch, searchResults, isSearching,
     selectResult, clearSearch, selectedResult, infoWindowDiv,
-  } = useAMapSearch({ mapRef, city: currentCity });
+  } = useAMapSearch({ mapRef, city: currentCity, mapReady });
 
   // === Route Store & Hook (Phase 5) ===
   const {
@@ -705,6 +706,7 @@ export default function MapPage() {
               mapRef={mapRef}
               savedRoutes={cityRoutes}
               selectedMarkerId={selectedMarker?.id || null}
+              onMapReady={setMapReady}
             />
 
             {/* 搜索栏 — 浮动在地图顶部（spec §8.5 浮动工具栏） */}

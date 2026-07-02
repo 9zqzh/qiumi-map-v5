@@ -21,6 +21,8 @@ interface UseAMapSearchOptions {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   mapRef: { current: any | null };
   city: City | null;
+  // AMap 是否已加载完毕（由 MapView 传入，解决时序问题：AMap 未加载时 effect 提前返回）
+  mapReady?: boolean;
 }
 
 interface UseAMapSearchReturn {
@@ -62,7 +64,7 @@ function buildSearchMarkerContent(): string {
   </div>`;
 }
 
-export function useAMapSearch({ mapRef, city }: UseAMapSearchOptions): UseAMapSearchReturn {
+export function useAMapSearch({ mapRef, city, mapReady }: UseAMapSearchOptions): UseAMapSearchReturn {
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [selectedResult, setSelectedResult] = useState<SearchResult | null>(null);
@@ -95,14 +97,15 @@ export function useAMapSearch({ mapRef, city }: UseAMapSearchOptions): UseAMapSe
     setInfoWindowDiv(null);
   }, []);
 
-  // === 实例生命周期：城市切换时重建 AutoComplete / PlaceSearch 实例 ===
+  // === 实例生命周期：城市切换 / AMap 就绪时重建 AutoComplete / PlaceSearch 实例 ===
   useEffect(() => {
     // 城市切换时清除搜索状态（临时标记、InfoWindow、搜索结果）
     clearSearch();
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const AMapAny = (window as any).AMap;
-    if (!AMapAny || !city) return;
+    // mapReady 未到时跳过 — AMap 加载完成后 effect 会重新运行（依赖 mapReady）
+    if (!AMapAny || !city || !mapReady) return;
 
     // 销毁旧实例
     autoCompleteRef.current = null;
@@ -125,7 +128,7 @@ export function useAMapSearch({ mapRef, city }: UseAMapSearchOptions): UseAMapSe
       autoCompleteRef.current = null;
       placeSearchRef.current = null;
     };
-  }, [city, clearSearch]);
+  }, [city, clearSearch, mapReady]);
 
   // === 第一步搜索：AutoComplete 输入建议 ===
   const search = useCallback((keyword: string) => {

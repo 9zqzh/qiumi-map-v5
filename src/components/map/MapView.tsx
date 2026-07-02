@@ -35,6 +35,8 @@ interface MapViewProps {
   // 已保存路线（spec §9.5: 同时显示多条路线，不同颜色区分）
   savedRoutes?: Route[];
   selectedMarkerId?: string | null;
+  // 通知父组件地图就绪状态（供 useAMapSearch 等依赖 AMap 的 hook 使用）
+  onMapReady?: (ready: boolean) => void;
 }
 
 export function MapView({
@@ -48,6 +50,7 @@ export function MapView({
   mapRef: externalMapRef,
   savedRoutes,
   selectedMarkerId,
+  onMapReady,
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -78,6 +81,11 @@ export function MapView({
       flyToRef.current = flyTo;
     }
   }, [flyTo, flyToRef]);
+
+  // 通知父组件地图就绪状态（供 useAMapSearch 创建搜索实例）
+  useEffect(() => {
+    onMapReady?.(mapReady);
+  }, [mapReady, onMapReady]);
 
   // 渲染已保存路线（spec §9.5: 支持同时显示多条路线，不同颜色区分）
   useEffect(() => {

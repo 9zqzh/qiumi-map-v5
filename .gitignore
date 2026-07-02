@@ -12,6 +12,7 @@ dist/
 # Wrangler
 .wrangler/
 .dev.vars
+wrangler.toml
 
 # Editor
 .vscode/

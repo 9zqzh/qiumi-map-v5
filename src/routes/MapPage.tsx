@@ -187,8 +187,6 @@ export default function MapPage() {
 
   const handleDeleteCity = useCallback(async (cityName: string) => {
     if (!mapId) return;
-    const confirmed = window.confirm(`确定要移除"${cityName}"吗？（相关标记和路线也会被删除）`);
-    if (!confirmed) return;
     // spec §9.9: 离线时入队
     if (!navigator.onLine) {
       removeCity(cityName);
@@ -199,7 +197,7 @@ export default function MapPage() {
     try {
       const res = await CityApi.remove(mapId, cityName);
       if (res.code === 0) {
-        showToast('城市已删除');
+        showToast('城市已删除（标记和路线已保留）');
         removeCity(cityName);
       } else {
         showToast(res.message || '删除失败');
@@ -619,9 +617,9 @@ export default function MapPage() {
         style={{ borderBottom: '1px solid rgba(232, 213, 183, 0.5)' }}
       >
         {cities.map((city) => (
-          <button
+          <div
             key={city.name}
-            className={`px-4 py-1.5 rounded-full text-sm font-body whitespace-nowrap transition-all shrink-0 ${
+            className={`group relative px-4 py-1.5 rounded-full text-sm font-body whitespace-nowrap transition-all shrink-0 cursor-pointer ${
               currentCity?.name === city.name
                 ? 'bg-primary text-white shadow-card'
                 : 'bg-bg-card/70 text-text-secondary border border-wheat'
@@ -630,7 +628,7 @@ export default function MapPage() {
             onTouchStart={() => {
               if (cityLongPressTimer.current) clearTimeout(cityLongPressTimer.current);
               cityLongPressTimer.current = setTimeout(() => {
-                if (window.confirm(`确定删除城市"${city.name}"吗？`)) {
+                if (window.confirm(`确定删除城市"${city.name}"吗？\n（标记和路线将保留）`)) {
                   handleDeleteCity(city.name);
                 }
               }, 500);
@@ -649,7 +647,20 @@ export default function MapPage() {
             }}
           >
             {city.cover_emoji} {city.name}
-          </button>
+            {/* 桌面端 hover 显示删除按钮 */}
+            <button
+              className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-error text-white text-[10px] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-10"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (window.confirm(`确定删除城市"${city.name}"吗？\n（标记和路线将保留）`)) {
+                  handleDeleteCity(city.name);
+                }
+              }}
+              title="删除城市"
+            >
+              ✕
+            </button>
+          </div>
         ))}
         <button
           className="border-dashed-add px-4 py-1.5 rounded-full text-sm font-body text-text-muted whitespace-nowrap shrink-0"

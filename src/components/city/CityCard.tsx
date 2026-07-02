@@ -102,7 +102,7 @@ export function CityCard({ city, active, onSelect, onDelete }: CityCardProps) {
           style={{ backgroundColor: 'rgba(255, 255, 255, 0.95)' }}
         >
           <p className="text-xs text-text text-center font-body">删除「{city.name}」？</p>
-          <p className="text-[10px] text-text-muted text-center">该城市下的标记和路线也会删除</p>
+          <p className="text-[10px] text-text-muted text-center">标记和路线将保留，重新添加城市可恢复</p>
           <div className="flex gap-2">
             <button
               className="px-3 py-1 rounded text-xs bg-error text-white hover:opacity-90"

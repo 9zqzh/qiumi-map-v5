@@ -82,7 +82,7 @@ cityRoutes.post('/', async (c) => {
   return c.json(success(cityData, '城市添加成功'), 201);
 });
 
-// DELETE /api/maps/:mapId/cities/:cityName — 删除城市（级联删除）
+// DELETE /api/maps/:mapId/cities/:cityName — 删除城市（保留标记和路线）
 cityRoutes.delete('/:cityName', async (c) => {
   const mapId = c.req.param('mapId')!;
   const cityName = c.req.param('cityName')!;
@@ -95,47 +95,19 @@ cityRoutes.delete('/:cityName', async (c) => {
     return c.json(error('城市不存在', 404), 404);
   }
 
-  // 查询级联删除清单（供其他客户端清理本地数据）
-  const [markersResult, categoriesResult, routesResult] = await Promise.all([
-    c.env.DB.prepare(
-      `SELECT id FROM markers WHERE map_id = ? AND city = ?`
-    ).bind(mapId, cityName).all(),
-    c.env.DB.prepare(
-      `SELECT id FROM categories WHERE map_id = ? AND city = ?`
-    ).bind(mapId, cityName).all(),
-    c.env.DB.prepare(
-      `SELECT id FROM routes WHERE map_id = ? AND city = ?`
-    ).bind(mapId, cityName).all(),
-  ]);
+  // 仅删除城市记录，保留标记/分类/路线（用户可重新添加城市恢复数据）
+  await c.env.DB.prepare(
+    `DELETE FROM cities WHERE map_id = ? AND name = ?`
+  ).bind(mapId, cityName).run();
 
-  const markerIds = (markersResult.results ?? []).map((r: Record<string, unknown>) => String(r.id));
-  const categoryIds = (categoriesResult.results ?? []).map((r: Record<string, unknown>) => String(r.id));
-  const routeIds = (routesResult.results ?? []).map((r: Record<string, unknown>) => String(r.id));
-
-  // 批量级联删除：标记、分类、路线、城市
-  await c.env.DB.batch([
-    c.env.DB.prepare(
-      `DELETE FROM markers WHERE map_id = ? AND city = ?`
-    ).bind(mapId, cityName),
-    c.env.DB.prepare(
-      `DELETE FROM categories WHERE map_id = ? AND city = ?`
-    ).bind(mapId, cityName),
-    c.env.DB.prepare(
-      `DELETE FROM routes WHERE map_id = ? AND city = ?`
-    ).bind(mapId, cityName),
-    c.env.DB.prepare(
-      `DELETE FROM cities WHERE map_id = ? AND name = ?`
-    ).bind(mapId, cityName),
-  ]);
-
-  // 记录变更日志（包含级联删除清单，供其他客户端同步清理）
+  // 记录变更日志（cascade 为空数组，表示不再级联删除）
   const timestamp = new Date().toISOString();
   const cascadeData = JSON.stringify({
     city_name: cityName,
     cascade: {
-      marker_ids: markerIds,
-      category_ids: categoryIds,
-      route_ids: routeIds,
+      marker_ids: [],
+      category_ids: [],
+      route_ids: [],
     },
   });
   await logChange(c.env.DB, mapId, 'city', cityName, 'delete', cascadeData, timestamp);

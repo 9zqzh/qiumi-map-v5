@@ -202,15 +202,12 @@ export class SyncClient {
         break;
       }
       case 'city:delete': {
-        // spec §6.3: 级联删除 — 移除城市及关联的标记、分类、路线
+        // 删除城市，保留标记/分类/路线（用户可重新添加城市恢复数据）
         const cascadeData = data as unknown as {
           city_name: string;
           cascade: { marker_ids: string[]; category_ids: string[]; route_ids: string[] };
         };
         useCityStore.getState().removeCity(cascadeData.city_name);
-        cascadeData.cascade.marker_ids.forEach((id) => useMarkerStore.getState().removeMarker(id));
-        cascadeData.cascade.category_ids.forEach((id) => useMarkerStore.getState().removeCategory(id));
-        cascadeData.cascade.route_ids.forEach((id) => useRouteStore.getState().removeRoute(id));
         break;
       }
       case 'city:update': {

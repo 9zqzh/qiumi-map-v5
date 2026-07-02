@@ -239,7 +239,7 @@ export function useAMap({
           bounds.forEach((bound) => {
             const polygon = new AMapAny.Polygon({
               path: bound,
-              strokeColor: '#7BA8C0',
+              strokeColor: '#1565C0',
               strokeWeight: 3,
               strokeOpacity: 0.8,
               strokeStyle: 'dashed',

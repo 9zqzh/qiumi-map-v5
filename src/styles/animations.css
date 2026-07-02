@@ -1,0 +1,69 @@
+/* 秋米地图 v5.1 — 动画样式 */
+
+/* 标记文字描边 — 四方向 text-shadow 实现 */
+.marker-label-text {
+  text-shadow:
+    -1px -1px 0 #FEFAF6,
+     1px -1px 0 #FEFAF6,
+    -1px  1px 0 #FEFAF6,
+     1px  1px 0 #FEFAF6,
+    -2px  0   0 #FEFAF6,
+     2px  0   0 #FEFAF6,
+     0   -2px 0 #FEFAF6,
+     0    2px 0 #FEFAF6;
+}
+
+/* 标记投影 */
+.marker-label-wrap {
+  filter: drop-shadow(2px 3px 3px rgba(44, 24, 16, 0.35));
+  transition: filter 0.25s ease;
+}
+.marker-label-wrap:hover {
+  filter: drop-shadow(3px 4px 5px rgba(44, 24, 16, 0.45));
+}
+
+/* 在线指示灯闪烁 */
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+.animate-blink {
+  animation: blink 2s ease-in-out infinite;
+}
+
+/* 按钮悬停 */
+.btn-hover {
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+.btn-hover:hover {
+  transform: translateY(-2px);
+}
+.btn-hover:active {
+  transform: scale(0.92);
+}
+
+/* 标记长按拖拽激活状态 */
+.marker-drag-active {
+  transform: scale(1.3);
+  transition: transform 0.2s ease;
+}
+
+/* spec §8.7: 标记出现动画 wobbleIn */
+@keyframes markerWobbleIn {
+  0% { transform: scale(0) rotate(-15deg); opacity: 0; }
+  50% { transform: scale(1.15) rotate(3deg); opacity: 1; }
+  75% { transform: scale(0.95) rotate(-1deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+.marker-appear {
+  animation: markerWobbleIn 0.4s ease-out;
+}
+
+/* spec §8.7: 标记高亮动画 gentlePulse */
+@keyframes markerGentlePulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.15); }
+}
+.marker-pulse {
+  animation: markerGentlePulse 2s ease-in-out infinite;
+}

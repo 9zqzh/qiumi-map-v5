@@ -1,0 +1,21 @@
+name = "qiumi-map-api"
+main = "worker/src/index.ts"
+compatibility_date = "2026-07-01"
+compatibility_flags = ["nodejs_compat"]
+
+# 规范 §14.6 单域名方案：qiuxiaomi.site/api/* → Worker
+[[routes]]
+pattern = "qiuxiaomi.site/api/*"
+zone_name = "qiuxiaomi.site"
+
+[vars]
+AMAP_KEY = "fc2f5ada586fee85063dc4c2d03fe9ae"
+AMAP_SECURITY_CODE = "aaa1b7b2372162a9dfa7fa671ef95096"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "qiumi-map"
+database_id = "d343a317-2cae-46b3-8c1d-db78fe94f341"
+
+[triggers]
+crons = ["*/1 * * * *"]

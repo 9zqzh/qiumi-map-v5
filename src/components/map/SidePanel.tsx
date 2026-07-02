@@ -54,15 +54,12 @@ export function SidePanel({
   const handleTouchMove = (e: React.TouchEvent) => {
     if (touchStartY.current === null) return;
     const deltaY = e.touches[0].clientY - touchStartY.current;
+    // 向下滑动 > 60px → 收起
     if (deltaY > 60) {
-      // 向下滑动 → 收起
-      onToggleCollapse();
-      touchStartY.current = null;
-    } else if (deltaY < -60) {
-      // 向上滑动 → 展开
       onToggleCollapse();
       touchStartY.current = null;
     }
+    // 向上滑动不触发（避免误操作，列表可正常滚动）
   };
 
   const handleTouchEnd = () => {
@@ -71,14 +68,28 @@ export function SidePanel({
 
   if (collapsed) {
     return (
-      <button
-        className="hidden lg:flex absolute left-2 top-1/2 -translate-y-1/2 z-20
-          glass rounded-md w-10 h-10 items-center justify-center text-text-secondary btn-hover"
-        onClick={onToggleCollapse}
-        title="展开侧边栏"
-      >
-        →
-      </button>
+      <>
+        {/* 桌面端：左侧展开按钮 */}
+        <button
+          className="hidden lg:flex absolute left-2 top-1/2 -translate-y-1/2 z-20
+            glass rounded-md w-10 h-10 items-center justify-center text-text-secondary btn-hover"
+          onClick={onToggleCollapse}
+          title="展开侧边栏"
+        >
+          →
+        </button>
+        {/* 移动端：底部浮动按钮 */}
+        <button
+          className="lg:hidden absolute bottom-4 left-1/2 -translate-x-1/2 z-20
+            glass-card rounded-full px-5 py-2.5 flex items-center gap-2 text-text text-sm font-body btn-hover shadow-card safe-area-bottom"
+          onClick={onToggleCollapse}
+          title="展开标记列表"
+        >
+          <span className="text-base">📍</span>
+          <span>标记列表</span>
+          <span className="text-text-muted text-xs">({markers.length})</span>
+        </button>
+      </>
     );
   }
 
@@ -115,7 +126,7 @@ export function SidePanel({
             管理分类
           </button>
           <button
-            className="hidden lg:flex w-6 h-6 items-center justify-center rounded hover:bg-wheat/30 text-text-secondary"
+            className="flex w-6 h-6 items-center justify-center rounded hover:bg-wheat/30 text-text-secondary"
             onClick={onToggleCollapse}
             title="收起侧边栏"
           >

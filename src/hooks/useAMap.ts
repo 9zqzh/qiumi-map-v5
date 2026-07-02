@@ -260,7 +260,8 @@ export function useAMap({
     return () => {
       cancelled = true;
     };
-  }, [city]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [city, mapReady]);
 
   // === 3. 标记增量同步 ===
   useEffect(() => {
@@ -378,7 +379,7 @@ export function useAMap({
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [markers, categories]);
+  }, [markers, categories, mapReady]);
 
   // === 3.5 选中标记高亮（spec §8.7: gentlePulse） ===
   useEffect(() => {

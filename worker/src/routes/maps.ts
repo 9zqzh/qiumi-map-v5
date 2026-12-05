@@ -46,6 +46,31 @@ mapRoutes.post('/', async (c) => {
   }, '地图空间创建成功'), 201);
 });
 
+// POST /api/maps/:mapId/ensure — 确保固定地图空间存在（幂等）
+mapRoutes.post('/:mapId/ensure', async (c) => {
+  const mapId = c.req.param('mapId');
+
+  const existing = await c.env.DB.prepare(
+    `SELECT map_id FROM maps WHERE map_id = ?`
+  ).bind(mapId).first();
+
+  if (existing) {
+    return c.json(success({ map_id: mapId, created: false }));
+  }
+
+  const name = '秋米地图';
+  await c.env.DB.prepare(
+    `INSERT INTO maps (map_id, name, description) VALUES (?, ?, ?)`
+  ).bind(mapId, name, '').run();
+
+  await initPresetData(c.env.DB, mapId);
+
+  const timestamp = new Date().toISOString();
+  await logChange(c.env.DB, mapId, 'map', mapId, 'create', JSON.stringify({ name, description: '' }), timestamp);
+
+  return c.json(success({ map_id: mapId, created: true }), 201);
+});
+
 // GET /api/maps/:mapId/full — 获取完整数据（页面初始化加载）
 mapRoutes.get('/:mapId/full', async (c) => {
   const mapId = c.req.param('mapId');

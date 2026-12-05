@@ -225,11 +225,12 @@ npm run preview    # 本地预览构建产物
 
 | 路由 | 页面 | 职责 |
 | --- | --- | --- |
-| `/` | [HomePage.tsx](./src/routes/HomePage.tsx) | 创建地图（默认名「我的地图」）后跳转 `/m/:mapId`；或在输入框填写地图 ID 加入已有地图 |
-| `/m/:mapId` | [MapPage.tsx](./src/routes/MapPage.tsx) | 核心编辑页：挂载时 `loadMap(mapId)` 拉全量数据、卸载时 `reset`；含加载/错误全屏态 |
+| `/` | [HomePage.tsx](./src/routes/HomePage.tsx) | 欢迎页，只有一个「✦ 进入我们的地图」按钮，点击跳转 `/map`；不再有创建地图或输入 ID 的入口 |
+| `/map` | [MapPage.tsx](./src/routes/MapPage.tsx) | 核心编辑页：使用 `DEFAULT_MAP_ID` 常量，挂载时 `loadMap(mapId)` 拉全量数据、卸载时 `reset`；含加载/错误全屏态 |
+| `/m/:mapId` | — | 兼容旧链接，统一用 `Navigate` 重定向到 `/map`，任何 ID 都归一到专属地图 |
 | `*` | [NotFoundPage.tsx](./src/routes/NotFoundPage.tsx) | 404 提示与返回首页 |
 
-地图页布局自上而下为：顶部工具栏（返回首页、地图名、地图 ID）→ 城市胶囊栏 → 主工作区（侧边面板 + 地图 + 浮动控件）→ 底部协作栏。没有城市时主工作区显示城市网格空态。
+地图页布局自上而下为：顶部工具栏（返回首页、地图名）→ 城市胶囊栏 → 主工作区（侧边面板 + 地图 + 浮动控件）→ 底部协作栏。顶部不再展示地图 ID，没有城市时主工作区显示城市网格空态。
 
 ### 7.2 城市管理
 
@@ -255,7 +256,7 @@ npm run preview    # 本地预览构建产物
 
 ### 7.6 数据管理
 
-`DataPanel` 提供四类操作：导出为 `<mapId>.json`、导入 JSON、生成分享码并复制（`navigator.clipboard`，失败时降级 `execCommand`）、从分享码导入，以及绑定本地同步文件。导出内容包含 `version: '5.1'` 与 cities / categories / markers / routes 四类数组，不含内部 ID 与时间戳；分享码是同类数据的 Base64 编码，编码时做了中文兼容处理。
+`DataPanel` 提供四类操作：导出为固定文件名 `qiumi-map.json`、导入 JSON、生成分享码并复制（`navigator.clipboard`，失败时降级 `execCommand`）、从分享码导入，以及绑定本地同步文件。导出内容包含 `version: '5.1'` 与 cities / categories / markers / routes 四类数组，不含内部 ID 与时间戳；分享码是同类数据的 Base64 编码，编码时做了中文兼容处理。
 
 ### 7.7 协作状态
 
@@ -311,7 +312,7 @@ Cloudflare D1（SQLite，7 张表）
 
 | Store | 管理内容 |
 | --- | --- |
-| [useMapStore](./src/stores/useMapStore.ts) | 服务端真源：`mapId`、`mapInfo`、cities / categories / markers / routes、`serverTime`、loading / error；`loadMap` 调 `MapApi.getFull`，另有 `applyUpdate`、`setFullData`、`reset` |
+| [useMapStore](./src/stores/useMapStore.ts) | 服务端真源：`mapId`、`mapInfo`、cities / categories / markers / routes、`serverTime`、loading / error；`loadMap` 先调 `MapApi.ensure` 幂等确保地图存在，再调 `MapApi.getFull`，另有 `applyUpdate`、`setFullData`、`reset` |
 | [useCityStore](./src/stores/useCityStore.ts) | `cities`、`currentCity` 与增删选改 |
 | [useMarkerStore](./src/stores/useMarkerStore.ts) | `markers`、`categories`、`selectedMarker`、`categoryFilter`；标记 CRUD、`replaceTempId`、分类 CRUD 与筛选 |
 | [useRouteStore](./src/stores/useRouteStore.ts) | 已保存 `routes` 与编辑态 `routeMode`、`routeWaypoints`、`travelMode`、`routeResult`、`isPlanning`；切换模式时清空编辑态 |
@@ -389,9 +390,10 @@ Cloudflare D1（SQLite，7 张表）
 
 | 方法 | 路径 | 主要参数 | 行为 |
 | --- | --- | --- | --- |
-| `POST` | `/api/maps` | `name`（必填）、`description` | 生成 8 位 base62 `map_id`，写入 `maps`，调用 `initPresetData` 初始化预设数据，写 `map/create` 日志；返回 201 与 `{ map_id, name, description, created_at }` |
+| `POST` | `/api/maps/:mapId/ensure` | — | **幂等**：地图已存在直接返回 `{ map_id, created: false }`；不存在则以固定 ID 建图、初始化 6 城市与 48 条分类、写 `map/create` 日志并返回 `created: true`。前端每次加载地图前都会调用 |
 | `GET` | `/api/maps/:mapId/full` | — | 并行查询并返回 `{ map, cities, categories, markers, routes, server_time }`；标记行在此解析为前端结构。空间不存在返回 404 |
 | `PATCH` | `/api/maps/:mapId` | `name`、`description`、`settings` | `settings` 与现有值合并后写回，更新 `updated_at`，写 `map/update` 日志 |
+| `POST` | `/api/maps` | `name`（必填）、`description` | 生成 8 位 base62 `map_id` 并初始化预设数据；接口仍保留，但单地图模式下前端不再调用 |
 
 ### 9.3 城市 `/api/maps/:mapId/cities`
 

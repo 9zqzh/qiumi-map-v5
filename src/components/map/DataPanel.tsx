@@ -36,7 +36,7 @@ export function DataPanel({ mapId, onDataChanged }: DataPanelProps) {
     return () => document.removeEventListener('keydown', handleEsc);
   }, [open]);
 
-  // spec §9.8: JSON 导出 — 下载 <mapId>.json 文件
+  // spec §9.8: JSON 导出 — 下载固定文件名
   const handleExport = useCallback(async () => {
     setLoading(true);
     try {
@@ -46,7 +46,7 @@ export function DataPanel({ mapId, onDataChanged }: DataPanelProps) {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `${mapId}.json`;
+        a.download = 'qiumi-map.json';
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);

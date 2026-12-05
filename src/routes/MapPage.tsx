@@ -1,7 +1,8 @@
 // 秋米地图 v5.1 — 地图编辑页（Phase 3：地图核心与标记管理）
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
+import { DEFAULT_MAP_ID } from '../lib/config';
 import { useMapStore } from '../stores/useMapStore';
 import { useCityStore } from '../stores/useCityStore';
 import { useMarkerStore } from '../stores/useMarkerStore';
@@ -32,7 +33,7 @@ import { DataPanel } from '../components/map/DataPanel';
 import { useOfflineQueue } from '../hooks/useOfflineQueue';
 
 export default function MapPage() {
-  const { mapId } = useParams<{ mapId: string }>();
+  const mapId = DEFAULT_MAP_ID;
   const navigate = useNavigate();
 
   // === Stores ===

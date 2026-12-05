@@ -608,9 +608,6 @@ export default function MapPage() {
             {mapInfo?.name || '未命名地图'}
           </h1>
         </div>
-        <span className="text-text-muted text-xs font-mono shrink-0">
-          ID: {mapId}
-        </span>
       </div>
 
       {/* 城市胶囊栏 */}

@@ -8,6 +8,24 @@
 - 当前版本：`5.1.0`（见 [package.json](./package.json)）
 - 线上站点与部署工作流：见 [DEPLOYMENT.md](./DEPLOYMENT.md)
 
+## 目录
+
+1. [项目概览](#1-项目概览)
+2. [技术栈](#2-技术栈)
+3. [仓库结构](#3-仓库结构)
+4. [快速开始](#4-快速开始)
+5. [配置与环境变量](#5-配置与环境变量)
+6. [npm 脚本](#6-npm-脚本)
+7. [功能说明](#7-功能说明)
+8. [系统架构](#8-系统架构)
+9. [REST API 参考](#9-rest-api-参考)
+10. [数据模型](#10-数据模型)
+11. [部署与运维](#11-部署与运维)
+12. [安全边界与设计取舍](#12-安全边界与设计取舍)
+13. [常见问题](#13-常见问题)
+14. [版本与维护](#14-版本与维护)
+15. [相关文档](#15-相关文档)
+
 ---
 
 ## 1. 项目概览
@@ -353,3 +371,275 @@ Cloudflare D1（SQLite，7 张表）
 - **字体**：`display: ZCOOL KuaiLe`（标题、按钮）、`body: Nunito`、`mono: JetBrains Mono`。`public/fonts/` 自托管 woff2：Nunito 300/400/600/700/800 五个字重，站酷快乐体拉丁子集（带 `unicode-range`）与中文简体子集，均 `font-display: swap`。`JetBrains Mono` 在 Tailwind 中声明，但 `fonts.css` 没有对应 `@font-face`。
 - **形状与动效**：圆角 8 / 14 / 24 / 9999px；阴影 `card` / `float` / `deep`；间距 4 / 8 / 16 / 24 / 32px；时长 150 / 250 / 400ms。Tailwind 定义 `wobble-in`、`float-up`、`gentle-pulse`、`slide-up`、`slide-right`、`cat-wink` 六组动画；[animations.css](./src/styles/animations.css) 另有标记文字八向描边、在线灯 `blink`、按钮悬停位移与标记出现/脉冲动画。
 - **移动端**：`h-dvh`、`-webkit-tap-highlight-color: transparent`、`.momentum-scroll`、`.safe-area-bottom`、`.glass` / `.glass-card` 毛玻璃、`.custom-scrollbar`、`.empty-state` 等工具类集中在 `globals.css`。
+
+---
+
+## 9. REST API 参考
+
+### 9.1 通用约定
+
+- 所有接口以 `/api` 为前缀，由 [worker/src/index.ts](./worker/src/index.ts) 用 Hono 挂载 6 组路由。
+- 统一响应体 `{ code, data, message }`，业务成功为 `code: 0`；创建成功返回 HTTP 201，参数/冲突返回 409，资源不存在返回 404。
+- 全局中间件：`logger()` 与 CORS（回显请求 `Origin`，允许 `GET / POST / PATCH / DELETE / OPTIONS`，允许请求头 `Content-Type`）。
+- 未捕获异常由 `onError` 统一返回 500 与「服务器内部错误」；未匹配路由由 `notFound` 返回 404 与「接口不存在」。
+- 时间戳统一使用 `new Date().toISOString()`（客户端同步）或 SQLite `datetime('now')`（写库）；多数写操作都会通过 `logChange` 追加一条 `changes` 记录。
+
+### 9.2 地图空间 `/api/maps`
+
+| 方法 | 路径 | 主要参数 | 行为 |
+| --- | --- | --- | --- |
+| `POST` | `/api/maps` | `name`（必填）、`description` | 生成 8 位 base62 `map_id`，写入 `maps`，调用 `initPresetData` 初始化预设数据，写 `map/create` 日志；返回 201 与 `{ map_id, name, description, created_at }` |
+| `GET` | `/api/maps/:mapId/full` | — | 并行查询并返回 `{ map, cities, categories, markers, routes, server_time }`；标记行在此解析为前端结构。空间不存在返回 404 |
+| `PATCH` | `/api/maps/:mapId` | `name`、`description`、`settings` | `settings` 与现有值合并后写回，更新 `updated_at`，写 `map/update` 日志 |
+
+### 9.3 城市 `/api/maps/:mapId/cities`
+
+| 方法 | 路径 | 主要参数 | 行为 |
+| --- | --- | --- | --- |
+| `POST` | `/cities` | `name`、`lat`、`lng`（必填）；`zoom`（默认 11）、`cover_emoji`、`created_by` | 校验地图存在与城市唯一（同名 409），`sort_order = MAX + 1`，写 `city/create` 日志 |
+| `PATCH` | `/cities/:cityName` | `zoom`、`cover_emoji`、`lat`、`lng`、`sort_order` | 更新 `updated_at`，写 `city/update` 日志 |
+| `DELETE` | `/cities/:cityName` | — | **只删城市记录**，保留标记 / 分类 / 路线；日志中的 `cascade` 三个 ID 数组为空 |
+
+### 9.4 标记 `/api/maps/:mapId/markers`
+
+| 方法 | 路径 | 主要参数 | 行为 |
+| --- | --- | --- | --- |
+| `POST` | `/markers` | `city`、`name`、`lat`、`lng`（必填）；`category`（默认 `uncategorized`）、`address`、`notes`、`rating`、`tags`、`style.*`、`created_by` | 样式字段拆平为列，`created_by` / `updated_by` 同值，写 `marker/create` 日志 |
+| `PATCH` | `/markers/:markerId` | `name`、`category`、`address`、`notes`、`lat`、`lng`、`rating`、`tags`、`style.*` 的部分组合 | 强制写入 `updated_by` 与 `updated_at`，写 `marker/update` 日志 |
+| `PATCH` | `/markers/:markerId/move` | `lat`、`lng`、`updated_by` | 仅更新坐标，写 `marker/move` 日志 |
+| `DELETE` | `/markers/:markerId` | — | 物理删除，写 `marker/delete` 日志 |
+
+### 9.5 分类 `/api/maps/:mapId/categories`
+
+| 方法 | 路径 | 主要参数 | 行为 |
+| --- | --- | --- | --- |
+| `POST` | `/categories` | `city`、`name`（必填）；`emoji`（默认 📍）、`color`（默认 `#B8A99A`） | 查重 409，`sort_order = MAX + 1`，写 `category/create` 日志 |
+| `PATCH` | `/categories/:categoryId` | `name`、`emoji`、`color`、`sort_order` | 该表无 `updated_at` 字段，写 `category/update` 日志 |
+| `DELETE` | `/categories/:categoryId` | — | 用 `DB.batch` 原子删除分类并把其下标记重置为 `uncategorized`，写 `category/delete` 日志 |
+
+### 9.6 路线 `/api/maps/:mapId/routes`
+
+| 方法 | 路径 | 主要参数 | 行为 |
+| --- | --- | --- | --- |
+| `POST` | `/routes` | `city`、`name`（≤ 50 字符）、`travel_mode`（`driving` / `walking` / `riding` / `transit`）、`waypoints`（2–20 个且经纬度合法）、`polyline`、`distance`、`duration`、`created_by` | 用 `last_insert_rowid()` 取回新行，写 `route/create` 日志 |
+| `PATCH` | `/routes/:routeId` | 同上可改字段 | 同名校验、更新 `updated_at`，写 `route/update` 日志 |
+| `DELETE` | `/routes/:routeId` | 请求体 `updated_by` | 物理删除，写 `route/delete` 日志 |
+
+### 9.7 同步 `/api/maps/:mapId`
+
+| 方法 | 路径 | 主要参数 | 返回 / 行为 |
+| --- | --- | --- | --- |
+| `GET` | `/changes` | `since`（默认 1970 年起）、`limit`（默认 100，上限 200） | 按 `timestamp ASC` 返回 `{ changes, server_time, online_users, has_more }`；`has_more = changes.length === limit`，供客户端丢包补偿 |
+| `POST` | `/heartbeat` | `nickname`（必填）、`city` | 以 `UNIQUE(map_id, nickname)` 做 upsert 更新 `city` / `last_active`；返回 `{ server_time }` |
+| `GET` | `/export` | — | `{ version: '5.1', map_id, exported_at, cities, categories, markers, routes }`，不含内部 ID 与时间戳 |
+| `POST` | `/import` | 四类数组 | 城市用 `INSERT OR IGNORE` 规避同名唯一约束，其余直接 `INSERT`；`DB.batch` 批量写入后回查新行生成 `create` 日志（`created_by = 'import'`）；返回各类 `imported` 计数 |
+| `GET` | `/share-code` | — | 返回 `{ code }`：`version` + 四类数据的 JSON 经中文兼容处理后 Base64 编码 |
+| `POST` | `/import-code` | `code` | 解码后复用与 `/import` 相同的批量插入与日志逻辑（`created_by = 'import-code'`）；返回 `imported` 计数 |
+
+### 9.8 变更日志与定时任务
+
+`changes` 记录的 `entity:action` 组合由客户端 `SyncClient.applyChange` 消费，包括 `marker` 的 `create / update / move / delete`、`category` 与 `route` 的 `create / update / delete`、`city` 的 `create / update / delete`，以及 `map` 的 `create / update`。
+
+Worker 的 `scheduled()` 定时清理：删除 `presence` 中超过 2 分钟未活动的记录、删除 `changes` 中超过 7 天的记录。源码注释标注为「每分钟执行一次」，具体 Cron 表达式由不入库的 `wrangler.toml` 配置。
+
+---
+
+## 10. 数据模型
+
+完整 DDL 见 [migrations/0001_init.sql](./migrations/0001_init.sql)。数据库为 Cloudflare D1（SQLite），共 7 张表，均以 `id INTEGER PRIMARY KEY AUTOINCREMENT` 作为物理主键，业务 ID 由代码生成（`map_id` 为 8 位 base62 字符串）。时间字段为 `TEXT`，默认 `datetime('now')`。
+
+### 10.1 `maps` — 地图空间
+
+| 字段 | 类型 / 默认 | 说明 |
+| --- | --- | --- |
+| `map_id` | `TEXT NOT NULL UNIQUE` | 对外分享用 ID |
+| `name` | `TEXT NOT NULL` | 地图名 |
+| `description` | `TEXT DEFAULT ''` | 描述 |
+| `settings` | `TEXT DEFAULT '{}'` | JSON 字符串，`PATCH` 时与现有值合并 |
+| `created_at` / `updated_at` | `TEXT NOT NULL DEFAULT (datetime('now'))` | 时间戳 |
+
+索引：`idx_maps_map_id`。
+
+### 10.2 `cities` — 城市
+
+| 字段 | 类型 / 默认 | 说明 |
+| --- | --- | --- |
+| `map_id` / `name` | `TEXT NOT NULL` | 联合唯一 `UNIQUE(map_id, name)` |
+| `lat` / `lng` | `REAL NOT NULL` | 中心坐标 |
+| `zoom` | `INTEGER DEFAULT 11` | 缩放级别 |
+| `cover_emoji` | `TEXT DEFAULT ''` | 封面 emoji |
+| `sort_order` | `INTEGER DEFAULT 0` | 排序 |
+| `created_at` / `updated_at` | `TEXT NOT NULL` | 时间戳 |
+
+索引：`idx_cities_map_id`、`UNIQUE idx_cities_map_name`。
+
+### 10.3 `markers` — 标记
+
+| 字段 | 类型 / 默认 | 说明 |
+| --- | --- | --- |
+| `map_id` / `city` / `name` | `TEXT NOT NULL` | 归属与名称 |
+| `lat` / `lng` | `REAL NOT NULL` | 坐标 |
+| `category` | `TEXT DEFAULT 'uncategorized'` | 分类 ID |
+| `address` / `notes` | `TEXT DEFAULT ''` | 地址与备注 |
+| `text_color` | `TEXT DEFAULT '#2C2416'` | 文字色 |
+| `font_size` | `INTEGER DEFAULT 14` | 字号 |
+| `font_bold` | `INTEGER DEFAULT 0` | 是否加粗 |
+| `stroke_width` | `INTEGER DEFAULT 2` | 描边宽度 |
+| `icon_type` | `TEXT DEFAULT 'pin'` | 图标类型 |
+| `rating` | `INTEGER DEFAULT 0` | 评分 |
+| `tags` | `TEXT DEFAULT '[]'` | JSON 数组字符串 |
+| `created_by` / `updated_by` | `TEXT DEFAULT ''` | 操作者昵称 |
+| `created_at` / `updated_at` | `TEXT NOT NULL` | 时间戳 |
+
+索引：`idx_markers_map_id`、`idx_markers_map_city`、`idx_markers_lat_lng`。
+
+### 10.4 `categories` — 分类
+
+| 字段 | 类型 / 默认 | 说明 |
+| --- | --- | --- |
+| `map_id` / `city` / `name` | `TEXT NOT NULL` | 分类按城市隔离 |
+| `emoji` | `TEXT DEFAULT '📍'` | 图标 |
+| `color` | `TEXT DEFAULT '#B8A99A'` | 颜色 |
+| `sort_order` | `INTEGER DEFAULT 0` | 排序 |
+| `created_at` | `TEXT NOT NULL` | 该表**没有** `updated_at` |
+
+索引：`idx_categories_map_id`、`idx_categories_map_city`。
+
+### 10.5 `routes` — 路线
+
+| 字段 | 类型 / 默认 | 说明 |
+| --- | --- | --- |
+| `map_id` / `city` / `name` | `TEXT NOT NULL` | 归属与名称 |
+| `travel_mode` | `TEXT DEFAULT 'driving'` | 出行方式 |
+| `waypoints` | `TEXT DEFAULT '[]'` | 途经点 JSON |
+| `polyline` | `TEXT DEFAULT ''` | 路线折线 |
+| `distance` / `duration` | `INTEGER DEFAULT 0` | 距离与耗时 |
+| `created_by` | `TEXT DEFAULT ''` | 创建者 |
+| `created_at` / `updated_at` | `TEXT NOT NULL` | 时间戳 |
+
+索引：`idx_routes_map_id`、`idx_routes_map_city`。
+
+### 10.6 `presence` — 在线状态
+
+| 字段 | 类型 / 默认 | 说明 |
+| --- | --- | --- |
+| `map_id` / `nickname` | `TEXT NOT NULL` | 联合唯一 `UNIQUE(map_id, nickname)` |
+| `city` | `TEXT DEFAULT ''` | 当前所在城市 |
+| `last_active` / `created_at` | `TEXT NOT NULL` | 心跳时间 |
+
+索引：`idx_presence_map_id`、`idx_presence_last_active`。
+
+### 10.7 `changes` — 变更日志
+
+| 字段 | 类型 / 默认 | 说明 |
+| --- | --- | --- |
+| `map_id` / `entity` / `entity_id` / `action` | `TEXT NOT NULL` | 归属空间、实体类型、实体 ID、动作 |
+| `data` | `TEXT DEFAULT '{}'` | 变更载荷 JSON |
+| `timestamp` | `TEXT NOT NULL` | 轮询游标 |
+| `created_by` | `TEXT DEFAULT ''` | 操作者或 `import` / `import-code` |
+
+索引：`idx_changes_map_id`、`idx_changes_map_ts`（支撑按时间排序的轮询查询）。
+
+### 10.8 设计与预设数据
+
+- 表之间**没有外键约束**，隔离靠 `map_id` 列与复合索引；唯一性靠 `UNIQUE(map_id, name)`（城市）与 `UNIQUE(map_id, nickname)`（在线状态）。
+- **没有软删除、没有版本号列**；删除是物理 `DELETE`，删除城市保留关联数据属于业务约定。
+- 同步版本以 `changes.timestamp` + 客户端 `since` 游标表达，服务端不做冲突合并。
+- `initPresetData`（[worker/src/preset.ts](./worker/src/preset.ts)）在**创建地图时**写入 6 个预置城市（北京、上海、广州、深圳、成都、杭州，均为 zoom 11 并带 emoji）与 8 个分类（美食、景点、住宿、购物、交通、活动体验、夜生活、其他），且**为每个城市各写一份 8 个分类**（共 48 条）。预设插入不单独写变更日志，只有整体的 `map/create`。
+- 表结构变更请新增 `migrations/0002_xxx.sql` 之类的递增迁移，并分别用 `db:migrate:local` 与 `db:migrate:remote` 应用。
+
+---
+
+## 11. 部署与运维
+
+### 11.1 三个部署目标
+
+| 目标 | 内容 | 部署命令 |
+| --- | --- | --- |
+| Cloudflare Pages（项目名 `qiumi-map`） | `dist/` 静态产物 | `npm run deploy:pages`（内部先执行 `npm run build`） |
+| Cloudflare Worker | Hono API、CORS、Cron | `npm run deploy:worker` |
+| Cloudflare D1（库名 `qiumi-map`） | 7 张表 | `npm run db:migrate:remote`（结构变更时执行新迁移文件） |
+
+完整更新（前后端一起）：`npm run build && npm run deploy:worker && npm run deploy:pages`。
+
+### 11.2 按改动类型选择流程
+
+- 只改前端：构建并部署 Pages。
+- 只改 Worker 路由：部署 Worker。
+- 改表结构：新建迁移文件 → 先 `--local` 验证 → 再 `--remote` 执行，并确保 Worker 代码兼容新结构。
+- Cron Triggers 与 D1 绑定都写在 `wrangler.toml` 中，该文件含密钥且**不在版本库**，需要在部署环境自行维护。
+
+### 11.3 静态资源行为
+
+`public/_headers` 为 `/assets/*` 与 `/fonts/*` 设置长缓存（immutable）、为 `*.html` 设置 `no-cache`；`public/_redirects` 的 `/* /index.html 200` 把任意路径回退到 SPA 入口。前端页面未更新时可强刷浏览器（Ctrl+F5）。
+
+### 11.4 常用排障命令
+
+```bash
+npx wrangler tail                                  # Worker 实时日志
+npx wrangler whoami                                # 检查登录账号
+npx wrangler d1 execute qiumi-map --remote --command "SELECT * FROM maps LIMIT 5"
+npx wrangler d1 execute qiumi-map --local  --command "SELECT * FROM maps LIMIT 5"
+npx wrangler d1 export qiumi-map --remote --output backup.sql   # 备份
+```
+
+更多修改场景与工作流说明见 [DEPLOYMENT.md](./DEPLOYMENT.md)。
+
+---
+
+## 12. 安全边界与设计取舍
+
+以下均为当前实现的客观行为，部署到公开环境前请据此评估：
+
+- **密钥管理**：`.env.local`、`wrangler.toml`、`.dev.vars` 已被 [.gitignore](./.gitignore) 排除；`VITE_*` 变量会打进前端构建产物，属于公开信息，只应放允许公开的浏览器端 Key；Worker 端密钥建议改用 `wrangler secret`；仓库公开前检查历史提交中是否曾包含密钥配置文件，如有则轮换。
+- **接口鉴权**：当前 API 未实现身份鉴权，`map_id` 事实上就是访问凭证；CORS 回显任意请求来源。适合小范围信任协作，不适合公开多租户场景。
+- **分享码**：只是对精简数据的 Base64 编码，没有签名、校验或有效期，拿到码即可解出内容，不能作为访问控制手段。
+- **导入去重**：城市用 `INSERT OR IGNORE` 规避同名冲突，分类 / 标记 / 路线直接 `INSERT`，重复导入可能产生重复数据。
+- **同步一致性**：无版本号、无服务端冲突仲裁，客户端按变更到达顺序覆盖（后写生效）；正在编辑同一标记时界面会提示刷新。变更日志只保留 7 天，长时间离线需要用 `/full` 或 `/export` 全量兜底。
+- **导入日志**：`/import` 与 `/import-code` 通过 `created_at = timestamp` 回查新插入行来生成变更日志，依赖时间戳精确匹配。
+- **删除约定**：删除城市保留其标记与路线；删除分类会把标记归为未分类；删除标记 / 路线为物理删除。
+
+---
+
+## 13. 常见问题
+
+**Q：克隆后地图空白、搜索无结果或接口报错？**
+A：多半是缺少不入库的 `.env.local`（高德 Key）或 `wrangler.toml`（D1 绑定）。补齐后重新执行 `npm run build`，构建产物中的环境变量才会更新。
+
+**Q：本地看不到线上数据？**
+A：Wrangler 的本地 D1 是独立 SQLite 实例，与远端完全隔离，先执行 `npm run db:migrate:local` 初始化。
+
+**Q：删除城市后标记和路线还在吗？**
+A：在。只删城市记录、不做级联删除，重新添加同名城市即可看到原有数据。
+
+**Q：分享码可以当密码用吗？**
+A：不可以，它是纯 Base64 编码，没有鉴权能力。
+
+**Q：移动端找不到「绑定同步文件」？**
+A：File System Access API 主要支持 Chrome / Edge 桌面端，其他浏览器降级为普通 JSON 下载 / 上传。
+
+**Q：离线很久后回来数据对不上？**
+A：变更日志只保留 7 天，超过窗口后增量同步无法补齐，请通过全量加载或导出 / 导入重建。
+
+**Q：想改某个细节从哪里入手？**
+A：[DEPLOYMENT.md](./DEPLOYMENT.md) 列出了常见修改场景与对应文件：首页 `HomePage.tsx`、标记抽屉 `MarkerDrawer.tsx`、侧边面板 `SidePanel.tsx`、标记外观 `useAMap.ts` 的 `buildMarkerContent`、配色字体 `tailwind.config.js` 与 `globals.css`、API `worker/src/routes/`、表结构 `migrations/`。
+
+---
+
+## 14. 版本与维护
+
+- 版本 `5.1.0` 见 [package.json](./package.json)；导出数据与分享码中的 `version` 为 `'5.1'`。
+- 仓库以「秋米地图 v5.1 全量代码（Phase 1–9）」为初始提交，后续提交集中在移动端适配、标记与城市删除语义、Logo 与配色调整、搜索初始化修复，以及把密钥配置文件移出版本控制；完整演进见 `git log`。
+- 提交信息沿用 `feat / fix / style / docs / chore` 前缀。
+- 扩展指引：
+  - 加字段 → 新建 `migrations/0002_xxx.sql`，local 与 remote 各执行一次。
+  - 加实体 → Worker 路由 + `logChange` + `SyncClient.applyChange` + 前端 store / 组件 + `useOfflineQueue` 重放映射，缺任何一环都会导致多端或离线行为不一致。
+  - 改视觉 → `tailwind.config.js` 与 `src/styles/globals.css` 中的 CSS 变量需同步（两处是双份定义）。
+  - 改部署 → `package.json` scripts 与 `wrangler.toml`（不入库）。
+
+---
+
+## 15. 相关文档
+
+- [DEPLOYMENT.md](./DEPLOYMENT.md)：本地开发环境、常见修改场景、Git 工作流、部署更新与排障命令。
+- 本文面向「理解与维护项目」；具体某次部署操作以 `DEPLOYMENT.md` 与 `wrangler.toml` 的实际配置为准。

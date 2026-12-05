@@ -1,5 +1,5 @@
 // 秋米地图 v5.1 — App 根组件
-import { HashRouter, Routes, Route } from 'react-router-dom';
+import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { ToastContainer } from './components/common/Toast';
@@ -26,7 +26,8 @@ export default function App() {
         <Suspense fallback={<LoadingFallback />}>
           <Routes>
             <Route path="/" element={<HomePage />} />
-            <Route path="/m/:mapId" element={<MapPage />} />
+            <Route path="/map" element={<MapPage />} />
+            <Route path="/m/:mapId" element={<Navigate to="/map" replace />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Suspense>

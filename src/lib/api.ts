@@ -69,6 +69,9 @@ import type { ChangesResponse } from '../types/sync';
 import type { ExportData } from '../types/offline';
 
 export const MapApi = {
+  ensure: (mapId: string) =>
+    api.post<{ map_id: string; created: boolean }>(`/maps/${encodeURIComponent(mapId)}/ensure`),
+
   create: (name: string, description: string = '') =>
     api.post<{ map_id: string; name: string; description: string; created_at: string }>('/maps', { name, description }),
 

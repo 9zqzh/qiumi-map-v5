@@ -40,6 +40,7 @@ export const useMapStore = create<MapStore>((set, get) => ({
   loadMap: async (mapId: string) => {
     set({ loading: true, error: null, mapId });
     try {
+      await MapApi.ensure(mapId);
       const res = await MapApi.getFull(mapId);
       if (res.code === 0 && res.data) {
         set({

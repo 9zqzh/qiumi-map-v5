@@ -658,3 +658,115 @@ A：[DEPLOYMENT.md](./DEPLOYMENT.md) 列出了常见修改场景与对应文件�
 
 - [DEPLOYMENT.md](./DEPLOYMENT.md)：本地开发环境、常见修改场景、Git 工作流、部署更新与排障命令。
 - 本文面向「理解与维护项目」；具体某次部署操作以 `DEPLOYMENT.md` 与 `wrangler.toml` 的实际配置为准。
+
+---
+
+## 16. 更新部署 SOP
+
+一句话结论：**仓库没有配置 CI/CD，`git push` 到 GitHub 只是代码备份，不会触发任何部署，也不会让域名变化。** 域名要看到新版本，必须在本地用 Wrangler 把 Worker 与前端产物部署到 Cloudflare；部署读取的是**本地当前代码和 `dist/`**，与 GitHub 上的内容无关。
+
+```
+本地改代码
+├── A. 本地验证（dev + dev:worker + 本地 D1）  ← 不需要 push，不需要部署，随时可做
+├── B. git commit + git push origin main       ← 只做备份，域名不变
+└── C. wrangler login → deploy:worker → deploy:pages ← 只有这一步会让域名更新
+```
+
+因此推荐顺序是 **A → B → C**：先本地验证，再提交备份（保证线上版本与仓库一致），最后部署。跳步的直接后果：只做 A 则域名还是旧版；只做 B 则域名还是旧版；只做 C 则线上会跑一份仓库里没有的代码，之后难以追溯。
+
+### 16.1 A. 本地验证
+
+```bash
+npm install                    # 首次或依赖变化后
+npm run db:migrate:local       # 首次，或新增迁移文件后；本地 D1 与线上完全隔离
+npm run dev:worker             # 终端 1：Worker，http://localhost:8787
+npm run dev                    # 终端 2：前端，http://localhost:5173
+npm run build                  # 类型检查 + 产出 dist/
+```
+
+浏览器打开 `http://localhost:5173` 验证交互，接口可用 `curl http://localhost:8787/api/maps/<mapId>/full` 检查。
+
+- **本地能验证**：页面与路由、Worker 接口、D1 读写、导入导出、同步心跳、构建是否通过。
+- **本地不能验证**：线上历史数据（本地 D1 是独立 SQLite，首次会由 `ensure` 建出一张空地图）、线上底图与 POI 搜索（高德 Key 通常绑定域名白名单，本地可能一直显示「地图加载中…」）、CDN 缓存与自定义域名绑定。
+- 本地开发依赖两份不入库的文件：`.env.local` 与 `wrangler.toml`。修改 `.env.local` 后必须重新 `npm run build` 才会进入产物。
+
+### 16.2 B. 提交并推送备份
+
+```bash
+git status
+git add <改动文件>
+git commit -m "feat/fix/docs: 描述"
+git push origin main
+```
+
+这一步**不会**更新 `qiuxiaomi.site`。GitHub 仓库在此项目中只是代码备份与协作用途，没有任何 GitHub Actions / Webhook 与 Cloudflare 联动。
+
+### 16.3 数据库结构变更（没有就跳过）
+
+新增字段或表时创建递增迁移文件 `migrations/0002_xxx.sql`，先在本地验证，再对线上执行；执行前建议备份：
+
+```bash
+npx wrangler d1 export qiumi-map --remote --output backup.sql
+npx wrangler d1 execute qiumi-map --local  --file=migrations/0002_xxx.sql
+npx wrangler d1 execute qiumi-map --remote --file=migrations/0002_xxx.sql
+```
+
+`npm run db:migrate:remote` 跑的是 `0001_init.sql`，其中都是 `CREATE TABLE IF NOT EXISTS` / `CREATE INDEX IF NOT EXISTS`，可重复执行；但**不要改写 0001**，新结构一律新建迁移文件。
+
+### 16.4 C-1. 确认 Cloudflare 登录
+
+```bash
+npx wrangler whoami            # 显示未登录时执行下一步
+npx wrangler login             # 浏览器完成 OAuth
+```
+
+`wrangler.toml` 只在本地、已被 [.gitignore](./.gitignore) 排除，里面包含 `[routes]`（`pattern = "qiuxiaomi.site/api/*"`、`zone_name = "qiuxiaomi.site"`）、`[[d1_databases]]`、`[vars]` 与 `[triggers]`。换机器或重新克隆时不会自动存在，缺了它 Worker 无法绑到自定义域名，也无法连 D1。
+
+### 16.5 C-2. 部署（顺序：先 Worker，后 Pages）
+
+```bash
+npm run deploy:worker          # 部署 Hono API、/api/* 路由、Cron
+npm run deploy:pages           # 内部先 npm run build，再 wrangler pages deploy dist --project-name=qiumi-map
+```
+
+也可以一条命令完成：
+
+```bash
+npm run build && npm run deploy:worker && npm run deploy:pages
+```
+
+**必须先 Worker 再 Pages**：前端加载地图前会调用 `POST /api/maps/:mapId/ensure`；若只发前端而 Worker 还是旧版，这个接口会 404，页面直接加载失败。Custom domain 的链路是：域名 DNS 托管在 Cloudflare → Pages 项目 `qiumi-map` 提供静态站 → Worker 通过 `qiuxiaomi.site/api/*` 路由提供 API → Worker 绑定 D1 库 `qiumi-map`。
+
+### 16.6 C-3. 线上验证
+
+```bash
+npx wrangler tail              # 实时查看 Worker 日志
+curl -I https://qiuxiaomi.site/api/maps/hnapBCCD/full
+```
+
+浏览器检查清单：
+
+1. 打开 `https://qiuxiaomi.site` 并强刷（Ctrl+F5）；`public/_headers` 让 HTML 不缓存、静态资源长缓存，强刷可排除缓存干扰。
+2. 首页只剩「✦ 进入我们的地图」一个按钮，没有地图 ID 输入框。
+3. 点击后 URL 为 `#/map`；旧链接 `#/m/hnapBCCD` 会重定向到 `#/map`；顶部不再显示 `ID:`。
+4. `/api/maps/hnapBCCD/full` 返回 200，`ensure` 返回 `created: false`（说明复用了原有地图，**不会覆盖既有标记**）。
+5. 高德底图、POI 搜索、路线规划正常；协作栏与数据面板可用。
+6. 若 `wrangler tail` 出现 404 / 500，优先确认是否漏发 Worker 或 `wrangler.toml` 路由是否生效。
+
+### 16.7 回滚
+
+- **前端**：在 Cloudflare 控制台的 Pages 项目 `qiumi-map` 部署历史里回滚到上一个 deployment；或本地切回上一版代码后重新 `npm run deploy:pages`。
+- **Worker**：本地回到上一版代码重新 `npm run deploy:worker`。
+- **数据库**：迁移不可逆时用 16.3 的 `backup.sql` 恢复，操作前先停写入。
+
+### 16.8 常见坑
+
+| 现象 | 原因 | 处理 |
+| --- | --- | --- |
+| push 之后域名没变化 | 没有 CI/CD，push 只备份 | 执行 16.5 的部署命令 |
+| 页面加载失败、ensure 404 | 只发了 Pages、漏发 Worker | `npm run deploy:worker` |
+| 本地有数据、线上是空的 | 本地 D1 与线上 D1 隔离 | 用导入/导出或迁移同步，不要直接拷文件 |
+| 本地底图一直「地图加载中…」 | 高德 Key 绑定了域名白名单 | 以线上验证为准，本地只验证逻辑 |
+| 部署报「Not logged in」 | Wrangler 登录态过期 | `npx wrangler login` 后重试 |
+| 改了 `.env.local` 没生效 | 环境变量在构建时注入 | 重新 `npm run build` 再部署 |
+| Worker 没绑到自定义域名 | `wrangler.toml` 丢失（不入库） | 从备份恢复该文件再部署 |
